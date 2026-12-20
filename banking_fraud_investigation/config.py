@@ -5,7 +5,7 @@ Why this file exists:
       os.getenv() everywhere. If a setting name changes, we fix it once.
     - Secrets (API keys, tokens) live ONLY in .env - never in source code.
 
-How it connects: imported by agents, api/security.py, database/db.py, rag/*.
+How it connects: imported by agents, api/security.py, storage.py, rag/*.
 """
 
 import os
@@ -20,7 +20,9 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 # ---- Local persistence paths ----
-DATABASE_PATH = os.getenv("DATABASE_PATH", "./banking_fraud.db")
+# File-based persistence (no database): cases -> DATA_DIR/cases/*.json,
+# audit -> DATA_DIR/audit.jsonl, LangGraph checkpoints -> DATA_DIR/checkpoints.db
+DATA_DIR = os.getenv("DATA_DIR", "./data")
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
 
 # ---- Static dev tokens mapped to identities + roles ----

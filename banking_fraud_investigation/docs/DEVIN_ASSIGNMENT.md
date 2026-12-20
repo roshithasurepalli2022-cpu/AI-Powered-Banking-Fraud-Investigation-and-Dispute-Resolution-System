@@ -39,6 +39,15 @@ Every file was read/verified after writing; verification was by **execution**,
 not inspection alone: each phase ended with a real run (tool calls, workflow
 runs, TestClient lifecycle, pytest) whose output is shown above.
 
+Review artifacts are preserved under `docs/review/` so the reviewed changes
+can be inspected line-by-line, not just inferred from an execution log:
+
+| Artifact | Contents |
+|---|---|
+| `docs/review/iteration-2.diff` | Real `git diff HEAD` of the iteration-2 simplification pass — all modified/deleted tracked files plus `/dev/null` diffs of the new files (`storage.py`, `audit.py`, `tests/test_persistence.py`) |
+| `docs/review/iteration-3.diff` | Real unified diff of the iteration-3 advisory-label change (`app.py` `_classify`) and this document's §3 update |
+| `docs/review/REVIEW_NOTES.md` | Per-change review notes: scope reviewed, findings, and the verification evidence behind each acceptance |
+
 ## 4. Issues identified & resolved during execution
 
 | Issue | How found | Fix |
@@ -66,3 +75,55 @@ pytest tests/  ->  38 passed, 2 warnings in 61.35s
 compare_frameworks.py  ->  identical normalized report: True (x3 cases)
 TestClient lifecycle   ->  401/403/409/422/201/200 all verified
 ```
+
+---
+
+## 7. Iteration 2 — simplification pass (SQLite removal + UI extension)
+
+Requested change: replace the database with the simplest file-based
+persistence (the capstone requires a "case/checkpoint store" and an
+"append-only audit trace" — it never mandates a database), and extend the
+dashboard to 7 screens.
+
+| Task | Files changed | Verified output |
+|---|---|---|
+| File-based case store | `storage.py` (new, replaces `database/`) | `data/cases/{id}.json` holds case + report + evidence + decision; atomic writes; decision-once preserved |
+| Append-only audit as JSONL | `audit.py` (new, replaces `audit/` pkg) | `data/audit.jsonl` — one line per event, sequential ids |
+| Durable LangGraph checkpoints | `orchestration/langgraph_workflow.py` (`load_paused_run`), `api/routes.py` | `data/checkpoints.db`; **decision succeeded after simulated restart** |
+| ADK session snapshot | `orchestration/google_adk_workflow.py` (`rebuild_run`) | paused `session.state` stored in case file; **decision succeeded after simulated restart** |
+| New endpoints | `api/routes.py` | `GET /cases` (dashboard metrics), `POST /cases/{id}/compare` (side-by-side parity), `GET /cases/{id}/decision` |
+| Schema addition | `api/schemas.py` | `transaction_amount` complaint field |
+| UI: 7 screens | `app.py` | Home metrics from real cases, report download, audit table, workflow comparison view |
+| New tests | `tests/test_persistence.py` | JSON file creation, JSONL append-only, **restart-resume for both frameworks**, list + compare endpoints |
+
+### Iteration-2 test evidence
+
+```
+pytest tests/  ->  45 passed, 2 warnings in 68.77s
+restart-resume (langgraph): _ACTIVE_RUNS.clear() -> POST /decision -> routing_approved
+restart-resume (adk):       _ACTIVE_RUNS.clear() -> POST /decision -> routing_rejected
+compare endpoint:           identical: True
+```
+
+---
+
+## 8. Iteration 3 — evaluator feedback: advisory labels + review artifacts
+
+Requested changes (from the external evaluation report's improvement list):
+
+1. **Decision Report labeling** — `_classify` in `app.py` auto-derived
+   verdict-style labels ("Suspected Fraud" / "Valid Transaction"). Renamed to
+   advisory phrasing that describes routing status and keeps the outcome open
+   (e.g. `"Escalated for suspected fraud — pending outcome"`,
+   `"Routed to standard review — no escalation"`,
+   `"Recommendation declined by analyst — no escalation"`). The table column,
+   metric counters and screen caption were updated to match.
+2. **Review artifacts** — added `docs/review/` with real diffs
+   (`iteration-2.diff`, `iteration-3.diff`) and per-change review notes
+   (`REVIEW_NOTES.md`) so "reviewed changes" is evidenced by inspectable
+   diffs, not only an execution log. §3 above links to them.
+
+| Task | Files changed | Verified output |
+|---|---|---|
+| Advisory labels | `app.py` (`_classify`, metrics, caption) | `python -m py_compile app.py` OK; labels exercised against stored cases — no verdict phrasing remains |
+| Review artifacts | `docs/review/iteration-2.diff` (new), `docs/review/iteration-3.diff` (new), `docs/review/REVIEW_NOTES.md` (new), this file §3/§8 | Diffs apply cleanly (`git apply --check`); every changed file listed in the notes exists in the diff |

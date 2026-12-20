@@ -187,6 +187,22 @@ def start_investigation(complaint_input: dict, thread_id: str = None,
             "awaiting": snapshot.next[0] if snapshot.next else None}
 
 
+def load_paused_run(case_id: str, checkpoint_db: str = None) -> dict | None:
+    """Rebuild a paused workflow handle from the durable checkpoint file.
+
+    Used when the server restarted after an investigation paused: the
+    thread state lives in checkpoints.db, so we reload it by thread_id
+    (= case_id). Returns the same handle shape as start_investigation,
+    or None if no paused checkpoint exists for the case."""
+    graph = build_workflow(get_checkpointer(checkpoint_db))
+    config = {"configurable": {"thread_id": case_id}}
+    snapshot = graph.get_state(config)
+    if not snapshot.next:  # nothing saved / already finished
+        return None
+    return {"graph": graph, "config": config, "state": snapshot.values,
+            "interrupted": True, "awaiting": snapshot.next[0]}
+
+
 def resume_with_decision(graph, config: dict, analyst_id: str,
                          decision: str, rationale: str) -> dict:
     """Inject the analyst decision and run to completion.

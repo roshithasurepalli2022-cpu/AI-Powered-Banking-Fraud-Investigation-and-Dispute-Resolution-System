@@ -22,6 +22,8 @@ class ComplaintCreateRequest(BaseModel):
                              "suspicious_payment"]
     complaint_text: str = Field(min_length=10, max_length=5000)
     reported_location: str | None = Field(default=None, max_length=100)
+    transaction_amount: float | None = Field(default=None, ge=0,
+                                             examples=[45000.0])
 
 
 class InvestigateRequest(BaseModel):

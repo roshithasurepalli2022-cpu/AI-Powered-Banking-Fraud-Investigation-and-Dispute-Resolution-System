@@ -1,0 +1,124 @@
+--- a/banking_fraud_investigation/app.py
++++ b/banking_fraud_investigation/app.py
+@@ -420,30 +420,34 @@
+ 
+ # ------------------------- 6. DECISION REPORT -----------------------
+ def _classify(case: dict) -> str:
+-    """Derive an advisory fraud/valid classification from the AI-recommended
+-    route + the analyst's decision. Advisory only - the system never issues
+-    a binding fraud verdict."""
++    """Derive an advisory routing-outcome label from the AI-recommended
++    route + the analyst's recorded decision. Labels describe where the
++    case went, never a verdict - the system makes no fraud determination
++    and the dispute outcome stays with the bank."""
+     inv = case.get("investigation") or {}
+     route = ((inv.get("report") or {}).get("recommendation") or {}).get("route")
+     decision = case.get("analyst_decision")
+     if not inv:
+-        return "⚪ Not Investigated"
++        return "⚪ Not investigated — no advisory issued"
+     if not decision:
+-        return "🟡 Pending Review"
++        return "🟡 Pending analyst decision"
+     if decision["decision"] == "reject":
+-        return "🟢 Valid Transaction"
+-    if route in ("fraud_desk_escalation", "priority_review_queue"):
+-        return "🔴 Suspected Fraud"
++        return "🟢 Recommendation declined by analyst — no escalation"
++    if route == "fraud_desk_escalation":
++        return "🔴 Escalated for suspected fraud — pending outcome"
++    if route == "priority_review_queue":
++        return "🟠 Escalated for priority review — pending outcome"
+     if route == "request_additional_information":
+-        return "🟠 Needs More Information"
+-    return "🟢 Valid Transaction"
++        return "🟠 More information requested — pending outcome"
++    return "🟢 Routed to standard review — no escalation"
+ 
+ 
+ def screen_decision_report():
+     st.header("Decision Report")
+-    st.caption("Per-case classification derived from the AI-recommended "
+-               "route and the analyst's recorded decision. Advisory only - "
+-               "the system never issues a binding fraud verdict.")
++    st.caption("Per-case advisory label derived from the AI-recommended "
++               "route and the analyst's recorded decision. Labels describe "
++               "routing status only - the system never issues a fraud verdict "
++               "and dispute outcomes remain with the bank.")
+     ok, payload = call_api("GET", "/cases")
+     if not ok:
+         st.error(payload)
+@@ -461,7 +465,7 @@
+         rec = (inv.get("report") or {}).get("recommendation") or {}
+         decision = case.get("analyst_decision") or {}
+         rows.append({
+-            "Classification": _classify(case),
++            "Advisory outcome": _classify(case),
+             "Case ID": case["case_id"],
+             "Allegation": case["allegation_type"].replace("_", " ").title(),
+             "Amount (₹)": case.get("transaction_amount"),
+@@ -474,14 +478,14 @@
+             "Stage": case["status"].replace("_", " ").title(),
+         })
+ 
+-    fraud = sum(1 for r in rows if "Suspected Fraud" in r["Classification"])
+-    valid = sum(1 for r in rows if "Valid Transaction" in r["Classification"])
+-    info = sum(1 for r in rows if "More Information" in r["Classification"])
+-    pending = len(rows) - fraud - valid - info
++    escalated = sum(1 for r in rows if "Escalated" in r["Advisory outcome"])
++    no_esc = sum(1 for r in rows if "no escalation" in r["Advisory outcome"])
++    info = sum(1 for r in rows if "information requested" in r["Advisory outcome"])
++    pending = len(rows) - escalated - no_esc - info
+     c1, c2, c3, c4 = st.columns(4)
+-    c1.metric("🔴 Suspected fraud", fraud)
+-    c2.metric("🟢 Valid transactions", valid)
+-    c3.metric("🟠 Needs more information", info)
++    c1.metric("🔴 Escalated — pending outcome", escalated)
++    c2.metric("🟢 No escalation", no_esc)
++    c3.metric("🟠 More information requested", info)
+     c4.metric("🟡 Pending / not investigated", pending)
+ 
+     st.dataframe(rows, use_container_width=True, hide_index=True)
+--- a/banking_fraud_investigation/docs/DEVIN_ASSIGNMENT.md
++++ b/banking_fraud_investigation/docs/DEVIN_ASSIGNMENT.md
+@@ -39,6 +39,14 @@
+ not inspection alone: each phase ended with a real run (tool calls, workflow
+ runs, TestClient lifecycle, pytest) whose output is shown above.
+ 
++Review artifacts are preserved under `docs/review/` so the reviewed changes
++can be inspected line-by-line, not just inferred from an execution log:
++
++| Artifact | Contents |
++|---|---|
++| `docs/review/iteration-2.diff` | Real `git diff HEAD` of the iteration-2 simplification pass — all modified/deleted tracked files plus `/dev/null` diffs of the new files (`storage.py`, `audit.py`, `tests/test_persistence.py`) |
++| `docs/review/iteration-3.diff` | Real unified diff of the iteration-3 advisory-label change (`app.py` `_classify`) and this document's §3 update |
++| `docs/review/REVIEW_NOTES.md` | Per-change review notes: scope reviewed, findings, and the verification evidence behind each acceptance |
+ 
+ ## 4. Issues identified & resolved during execution
+ 
+@@ -97,4 +105,25 @@
+ compare endpoint:           identical: True
+ ```
+ 
++---
++
++## 8. Iteration 3 — evaluator feedback: advisory labels + review artifacts
++
++Requested changes (from the external evaluation report's improvement list):
+ 
++1. **Decision Report labeling** — `_classify` in `app.py` auto-derived
++   verdict-style labels ("Suspected Fraud" / "Valid Transaction"). Renamed to
++   advisory phrasing that describes routing status and keeps the outcome open
++   (e.g. `"Escalated for suspected fraud — pending outcome"`,
++   `"Routed to standard review — no escalation"`,
++   `"Recommendation declined by analyst — no escalation"`). The table column,
++   metric counters and screen caption were updated to match.
++2. **Review artifacts** — added `docs/review/` with real diffs
++   (`iteration-2.diff`, `iteration-3.diff`) and per-change review notes
++   (`REVIEW_NOTES.md`) so "reviewed changes" is evidenced by inspectable
++   diffs, not only an execution log. §3 above links to them.
++
++| Task | Files changed | Verified output |
++|---|---|---|
++| Advisory labels | `app.py` (`_classify`, metrics, caption) | `python -m py_compile app.py` OK; labels exercised against stored cases — no verdict phrasing remains |
++| Review artifacts | `docs/review/iteration-2.diff` (new), `docs/review/iteration-3.diff` (new), `docs/review/REVIEW_NOTES.md` (new), this file §3/§8 | Diffs apply cleanly (`git apply --check`); every changed file listed in the notes exists in the diff |

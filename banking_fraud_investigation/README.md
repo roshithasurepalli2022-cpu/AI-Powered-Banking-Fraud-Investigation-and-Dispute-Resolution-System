@@ -11,20 +11,20 @@ always makes the final routing decision**.
 ## Architecture at a glance
 
 ```
-Streamlit UI (6 screens)  --requests-->  FastAPI (auth, RBAC, validation, audit)
+Streamlit UI (7 screens)  --requests-->  FastAPI (auth, RBAC, validation, audit)
                                               |
                        +----------------------+----------------------+
                        | LangGraph workflow   |  Google ADK workflow  |
-                       | (SQLite checkpoints  |  (SequentialAgent +   |
-                       |  + interrupt gate)   |   BaseAgent stages)   |
+                       | (checkpoint file +   |  (SequentialAgent +   |
+                       |  interrupt gate)     |   BaseAgent stages)   |
                        +----------------------+----------------------+
                                   shared agent functions (agents/*)
                   intake -> evidence -> risk -> policy-RAG -> report
                                               |
                 tools/* (read-only mock)  rag/* (ChromaDB + MiniLM)
                                               |
-                              SQLite: cases, results, evidence,
-                              decisions, append-only audit
+                     File storage (no database): one JSON file
+                     per case + append-only audit.jsonl
 ```
 
 The six agents: **intake → transaction/device evidence → risk/history →
@@ -53,14 +53,15 @@ python scripts/compare_frameworks.py
 
 ## Demo walkthrough (5 minutes)
 
-1. **UI**: Screen 1 → submit complaint `BFS-FRD-1001` (pre-filled reference case).
-2. **UI**: Screen 3 → pick `langgraph` → *Run investigation* → inspect evidence,
-   indicators, policy citations.
-3. **UI**: Screen 4 → AI report: `priority_review_queue`, elevated, citations.
-4. **UI**: Screen 5 → sign in as **Analyst** → approve with rationale → final routing.
-5. **UI**: Screen 6 → audit trail: creation → evidence → policy → recommendation → decision.
-6. **Swagger**: try `POST /cases/{id}/decision` as viewer → `403` (gate enforced).
-7. **Terminal**: `python scripts/compare_frameworks.py` → identical reports, both runtimes.
+1. **UI**: Home Dashboard → live metrics computed from stored cases.
+2. **UI**: Submit Complaint → create `BFS-FRD-1001` (pre-filled reference case).
+3. **UI**: Investigation Dashboard → pick `langgraph` → *Run investigation* →
+   evidence cards, indicators, policy citations.
+4. **UI**: AI Report → `priority_review_queue`, elevated, download JSON.
+5. **UI**: Analyst Review → sign in as **Analyst** → approve with rationale.
+6. **UI**: Audit History → append-only event table; Workflow Comparison →
+   side-by-side LangGraph vs ADK output + parity verdict.
+7. **Swagger**: try `POST /cases/{id}/decision` as viewer → `403` (gate enforced).
 
 Auth tokens for the demo (from `.env`): analyst `dev-analyst-token-12345`,
 viewer `dev-viewer-token-67890` — header: `Authorization: Bearer <token>`.
@@ -68,17 +69,35 @@ viewer `dev-viewer-token-67890` — header: `Authorization: Bearer <token>`.
 ## Project layout
 
 ```
-app.py main.py config.py requirements.txt .env.example
+app.py main.py config.py storage.py audit.py requirements.txt .env.example
 agents/          six agent modules (shared functions) + llm_client
 orchestration/   langgraph_workflow.py | google_adk_workflow.py
 tools/           read-only mock evidence tools (4) + common envelope
 api/             routes.py, schemas.py, security.py
-database/        models.py (DDL), db.py (CRUD)
 rag/             document_loader, embeddings, retriever, policies/*.md
-data/            synthetic_cases.json   audit/ audit_service.py
-tests/           conftest + 5 test files (38 tests)
+data/            synthetic_cases.json (+ generated: cases/*.json,
+                 audit.jsonl, checkpoints.db)
+tests/           conftest + 6 test files (45 tests)
 scripts/         compare_frameworks.py  docs/  DEVIN_ASSIGNMENT.md
 ```
+
+## Persistence (file-based, no database)
+
+The capstone asks for a *"case/checkpoint store"* and an *"append-only audit
+trace"* — plain files satisfy both:
+
+- **`data/cases/{case_id}.json`** — one file per case holding everything:
+  case fields, the investigation report, evidence records and the analyst
+  decision. Atomic writes (temp file + rename); a decision field that is
+  already set can never be overwritten (`save_analyst_decision` raises).
+- **`data/audit.jsonl`** — append-only audit trail, one JSON object per
+  line. There is no update/delete operation — file order is event order.
+- **`data/checkpoints.db`** — LangGraph's official `SqliteSaver` writes
+  per-node workflow checkpoints here, so a paused investigation resumes
+  even after the API restarts (`POST /decision` rebuilds the paused run).
+- **ADK paused state** — ADK sessions are in-memory by design, so the
+  session-state dict is snapshotted into the case file
+  (`investigation.adk_pending_state`) and rebuilt on resume.
 
 ## Key guarantees
 

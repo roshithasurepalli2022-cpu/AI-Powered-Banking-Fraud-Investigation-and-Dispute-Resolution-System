@@ -1,7 +1,7 @@
 """tests/test_api.py - REST API lifecycle tests (scenarios 6, 10, 11).
 
-Uses the api_client fixture: temp DB + temp policy index, so tests never
-touch the dev database.
+Uses the api_client fixture: temp data dir + temp policy index, so tests
+never touch the dev data files.
 """
 
 CASE = {

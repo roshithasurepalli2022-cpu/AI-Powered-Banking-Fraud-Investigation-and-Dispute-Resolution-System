@@ -4,7 +4,7 @@ Run with:   uvicorn main:app --reload
 Docs:       Swagger UI at http://localhost:8000/docs  (auto-generated),
             OpenAPI spec at http://localhost:8000/openapi.json
 
-On startup the SQLite schema is created if missing.
+On startup the file-based storage folders are created if missing.
 """
 
 from contextlib import asynccontextmanager
@@ -13,8 +13,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from api.routes import router
-from database.db import init_db
 from rag.retriever import index_policies
+from storage import init_storage
 
 OPENAPI_TAGS = [
     {"name": "Cases", "description": "Create and read dispute cases."},
@@ -26,11 +26,11 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Startup: create the SQLite tables, then (re)index the policy chunks
+    """Startup: create the data folders, then (re)index the policy chunks
     so retrieval works even on a fresh machine. Indexing is idempotent;
     if it fails we log a warning - the policy agent will abstain honestly
     instead of the API going down."""
-    init_db()
+    init_storage()
     try:
         print(f"policy index ready: {index_policies()} chunks")
     except Exception as exc:

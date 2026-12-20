@@ -196,6 +196,24 @@ def start_investigation(complaint_input: dict, session_id: str = None) -> dict:
             "awaiting": "analyst_decision" if "report" in state else None}
 
 
+def rebuild_run(session_id: str, state: dict) -> dict:
+    """Recreate a paused ADK session from a saved state snapshot.
+
+    ADK sessions are normally in-memory; to survive a restart the paused
+    session state is stored as JSON inside the case file. This rebuilds a
+    session pre-loaded with that state so resume_with_decision works
+    unchanged. Returns the same run-handle shape as start_investigation."""
+    session_service = InMemorySessionService()
+
+    async def _go():
+        await session_service.create_session(
+            app_name=APP_NAME, user_id=USER_ID, session_id=session_id,
+            state=dict(state))
+
+    asyncio.run(_go())
+    return {"session_service": session_service, "session_id": session_id}
+
+
 def resume_with_decision(run: dict, analyst_id: str, decision: str,
                          rationale: str) -> dict:
     """Inject the analyst decision into session state (the application-level

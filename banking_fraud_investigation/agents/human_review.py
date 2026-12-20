@@ -10,7 +10,7 @@ This module is framework-independent so BOTH orchestration versions
 (LangGraph interrupt, Google ADK approval gate) use identical rules.
 
 How it connects: called by the human-review node in each workflow and by
-api/routes.py; the returned record feeds audit/audit_service.py.
+api/routes.py; the returned record feeds audit.py.
 """
 
 from datetime import datetime, timezone

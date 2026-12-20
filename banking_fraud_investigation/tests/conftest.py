@@ -6,8 +6,9 @@ what makes the parity test honest.
     data        - the fictional dataset (read-only).
     chroma_path - a throwaway ChromaDB index built once per test session
                   (policy retrieval is real, not mocked).
-    api_client  - a TestClient with DATABASE_PATH pointed at a temp file
-                  and the active-run registry cleared.
+    api_client  - a TestClient with DATA_DIR pointed at a temp folder
+                  (JSON case files + audit.jsonl + checkpoints) and the
+                  active-run registry cleared.
     headers     - analyst / viewer auth headers from the .env tokens.
 """
 
@@ -40,8 +41,8 @@ def chroma_path(tmp_path_factory) -> str:
 
 @pytest.fixture()
 def api_client(tmp_path, monkeypatch, chroma_path):
-    """FastAPI TestClient wired to a temp DB + temp policy index."""
-    monkeypatch.setattr(config, "DATABASE_PATH", str(tmp_path / "test_cases.db"))
+    """FastAPI TestClient wired to a temp data dir + temp policy index."""
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
     monkeypatch.setattr(config, "CHROMA_PATH", chroma_path)
     from api import routes
     routes._ACTIVE_RUNS.clear()
